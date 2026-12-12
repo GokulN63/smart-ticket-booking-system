@@ -1,22 +1,22 @@
 package com.smartticket.auth_service.controller;
 
-import com.smartticket.auth_service.dto.request.*;
-import com.smartticket.auth_service.dto.response.*;
+import com.smartticket.auth_service.dto.request.LoginRequest;
+import com.smartticket.auth_service.dto.request.RegisterRequest;
+import com.smartticket.auth_service.dto.response.AuthResponse;
+import com.smartticket.auth_service.dto.response.UserResponse;
 import com.smartticket.auth_service.service.AuthService;
 
 import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-
 import org.springframework.security.core.Authentication;
-
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/v1/auth")
+@RequestMapping("/api/auth")
 public class AuthController {
 
     private final AuthService authService;
@@ -30,12 +30,9 @@ public class AuthController {
     public ResponseEntity<UserResponse> register(
             @Valid @RequestBody RegisterRequest request) {
 
-        UserResponse response =
-                authService.register(request);
-
         return ResponseEntity
                 .status(HttpStatus.CREATED)
-                .body(response);
+                .body(authService.register(request));
     }
 
     @PostMapping("/login")
@@ -43,7 +40,7 @@ public class AuthController {
             @Valid @RequestBody LoginRequest request) {
 
         return ResponseEntity.ok(
-            authService.login(request)
+                authService.login(request)
         );
     }
 
@@ -52,20 +49,15 @@ public class AuthController {
             Authentication authentication) {
 
         return ResponseEntity.ok(
-            authService.getCurrentUser(
-                authentication.getName()
-            )
+                authService.getCurrentUser(authentication.getName())
         );
     }
 
     @GetMapping("/admin/check")
-    public ResponseEntity<Map<String, String>>
-            checkAdminAccess() {
+    public ResponseEntity<Map<String, String>> checkAdminAccess() {
 
         return ResponseEntity.ok(
-            Map.of(
-                "message", "Admin access granted"
-            )
+                Map.of("message", "Admin access granted")
         );
     }
 }

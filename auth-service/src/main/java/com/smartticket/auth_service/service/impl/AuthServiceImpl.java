@@ -21,6 +21,8 @@ import org.springframework.security.authentication
 import org.springframework.security.authentication
         .UsernamePasswordAuthenticationToken;
 
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails
         .UsernameNotFoundException;
 
@@ -111,12 +113,15 @@ public class AuthServiceImpl implements AuthService {
 
         validatePasswordLength(request.password());
 
-        authenticationManager.authenticate(
+        Authentication authentication =
+                authenticationManager.authenticate(
             new UsernamePasswordAuthenticationToken(
                 email,
                 request.password()
             )
         );
+        UserDetails userDetails =
+                (UserDetails) authentication.getPrincipal();
 
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() ->
@@ -125,13 +130,12 @@ public class AuthServiceImpl implements AuthService {
                     )
                 );
 
-        String token = jwtService.generateToken(user);
+        String token = jwtService.generateToken(userDetails);
 
         return new AuthResponse(
             token,
             "Bearer",
             jwtService.getExpiration() / 1000,
-            user.getId(),
             user.getEmail(),
             user.getRole().name()
         );

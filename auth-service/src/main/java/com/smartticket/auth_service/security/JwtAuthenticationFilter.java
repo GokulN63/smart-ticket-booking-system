@@ -1,5 +1,8 @@
 package com.smartticket.auth_service.security;
 
+import com.smartticket.auth_service.exception.JwtAuthenticationEntryPoint;
+
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 
 import jakarta.servlet.FilterChain;
@@ -7,17 +10,12 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.springframework.security.authentication
-        .UsernamePasswordAuthenticationToken;
-
-import org.springframework.security.core.context
-        .SecurityContextHolder;
-
-import org.springframework.security.core.userdetails.*;
-
-import org.springframework.security.web.authentication
-        .WebAuthenticationDetailsSource;
-
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -27,15 +25,29 @@ public class JwtAuthenticationFilter
 
     private final JwtService jwtService;
 
-    private final CustomUserDetailsService
-            userDetailsService;
+    private final CustomUserDetailsService userDetailsService;
+
+    private final JwtAuthenticationEntryPoint entryPoint;
 
     public JwtAuthenticationFilter(
             JwtService jwtService,
-            CustomUserDetailsService userDetailsService) {
+            CustomUserDetailsService userDetailsService,
+            JwtAuthenticationEntryPoint entryPoint) {
 
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
+        this.entryPoint = entryPoint;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(
+            HttpServletRequest request) {
+
+        String path = request.getServletPath();
+
+        return "POST".equals(request.getMethod())
+                && (path.equals("/api/auth/login")
+                || path.equals("/api/auth/register"));
     }
 
     @Override
@@ -48,8 +60,8 @@ public class JwtAuthenticationFilter
         String authHeader =
                 request.getHeader("Authorization");
 
-        if (authHeader == null ||
-                !authHeader.startsWith("Bearer ")) {
+        if (authHeader == null
+                || !authHeader.startsWith("Bearer ")) {
 
             filterChain.doFilter(request, response);
             return;
@@ -59,42 +71,67 @@ public class JwtAuthenticationFilter
 
         try {
 
-            String email = jwtService.extractEmail(token);
+            Claims claims = jwtService.parseToken(token);
 
-            if (email != null &&
-                SecurityContextHolder.getContext()
+            String email = claims.getSubject();
+
+            if (email == null || email.isBlank()) {
+                throw new BadCredentialsException(
+                        "Invalid token subject"
+                );
+            }
+
+            if (SecurityContextHolder.getContext()
                     .getAuthentication() == null) {
 
                 UserDetails userDetails =
                         userDetailsService
-                            .loadUserByUsername(email);
+                                .loadUserByUsername(email);
+
+                if (!jwtService.isTokenValid(
+                        claims, userDetails)) {
+
+                    throw new BadCredentialsException(
+                            "Invalid JWT token"
+                    );
+                }
 
                 UsernamePasswordAuthenticationToken
                         authentication =
                         new UsernamePasswordAuthenticationToken(
-                            userDetails,
-                            null,
-                            userDetails.getAuthorities()
+                                userDetails,
+                                null,
+                                userDetails.getAuthorities()
                         );
 
                 authentication.setDetails(
-                    new WebAuthenticationDetailsSource()
-                        .buildDetails(request)
+                        new WebAuthenticationDetailsSource()
+                                .buildDetails(request)
                 );
 
                 var context =
-                    SecurityContextHolder.createEmptyContext();
+                        SecurityContextHolder.createEmptyContext();
 
                 context.setAuthentication(authentication);
 
                 SecurityContextHolder.setContext(context);
             }
 
-        } catch (JwtException |
-                 IllegalArgumentException |
-                 UsernameNotFoundException exception) {
+        } catch (JwtException
+                 | IllegalArgumentException
+                 | AuthenticationException exception) {
 
             SecurityContextHolder.clearContext();
+
+            entryPoint.commence(
+                    request,
+                    response,
+                    new BadCredentialsException(
+                            "Invalid or expired JWT"
+                    )
+            );
+
+            return;
         }
 
         filterChain.doFilter(request, response);

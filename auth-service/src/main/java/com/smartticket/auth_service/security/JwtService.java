@@ -1,48 +1,58 @@
 package com.smartticket.auth_service.security;
 
-import com.smartticket.auth_service.entity.User;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.util.Date;
+import java.util.UUID;
 
 @Service
 public class JwtService {
 
     private final SecretKey signingKey;
     private final long expiration;
+    private final String issuer;
 
     public JwtService(
             @Value("${jwt.secret}") String secret,
-            @Value("${jwt.expiration}") long expiration) {
+            @Value("${jwt.expiration}") long expiration,
+            @Value("${jwt.issuer}") String issuer) {
 
         this.signingKey = Keys.hmacShaKeyFor(
                 Decoders.BASE64.decode(secret)
         );
 
         this.expiration = expiration;
+        this.issuer = issuer;
     }
 
-    public String generateToken(User user) {
+    public String generateToken(UserDetails userDetails) {
 
-        Date now = new Date();
+        long currentTime = System.currentTimeMillis();
 
         return Jwts.builder()
-                .subject(user.getEmail())
-                .claim("userId", user.getId())
-                .claim("role", user.getRole().name())
-                .issuer("auth-service")
-                .issuedAt(now)
-                .expiration(
-                    new Date(now.getTime() + expiration)
+                .id(UUID.randomUUID().toString())
+                .subject(userDetails.getUsername())
+                .issuer(issuer)
+                .claim("roles",
+                        userDetails.getAuthorities()
+                                .stream()
+                                .map(authority ->
+                                        authority.getAuthority())
+                                .toList()
                 )
-                .signWith(signingKey)
+                .issuedAt(new Date(currentTime))
+                .expiration(
+                        new Date(currentTime + expiration)
+                )
+                .signWith(signingKey, Jwts.SIG.HS256)
                 .compact();
     }
 
@@ -50,17 +60,40 @@ public class JwtService {
 
         return Jwts.parser()
                 .verifyWith(signingKey)
-                .requireIssuer("auth-service")
+                .requireIssuer(issuer)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
     }
 
-    public String extractEmail(String token) {
+    public String extractUsername(String token) {
+
         return parseToken(token).getSubject();
     }
 
     public long getExpiration() {
+
         return expiration;
+    }
+
+    public boolean isTokenValid(
+            Claims claims,
+            UserDetails userDetails) {
+
+        return userDetails.getUsername()
+                .equals(claims.getSubject())
+
+                && claims.getExpiration() != null
+
+                && claims.getExpiration()
+                .after(new Date())
+
+                && userDetails.isEnabled()
+
+                && userDetails.isAccountNonLocked()
+
+                && userDetails.isAccountNonExpired()
+
+                && userDetails.isCredentialsNonExpired();
     }
 }
