@@ -6,23 +6,26 @@ spring:
     name: customer-service
 
   datasource:
-    url: jdbc:mysql://127.0.0.1:3306/customer_db
+    url: ${CUSTOMER_DB_URL:jdbc:mysql://localhost:3306/customer_db}
     username: root
     password: "newpassword"
-    driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
     hibernate:
-      ddl-auto: validate
+      ddl-auto: update
     show-sql: false
     open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+        jdbc:
+          time_zone: UTC
 
-  flyway:
-    enabled: true
-    locations: classpath:db/migration
+app:
+  jwt:
+    secret: ${JWT_SECRET}
 
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info
+logging:
+  level:
+    org.springframework.security: DEBUG
+    org.springframework.security.oauth2: DEBUG
