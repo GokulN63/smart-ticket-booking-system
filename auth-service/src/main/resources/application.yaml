@@ -17,8 +17,8 @@ spring:
     open-in-view: false
 
 jwt:
-  secret: ${JWT_SECRET:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
-  expiration: 900000
+  secret: ${JWT_SECRET}
+  expiration: 86400000
   issuer: smart-ticket-auth-service
 
 management:
